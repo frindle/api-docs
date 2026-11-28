@@ -223,3 +223,20 @@ Changing tools: `pick_model` (optional trial of 1, 2 or 4 hours; not while sever
 * Field-probe results, `darkbloom switch` narrowing without restart, and the `memory_reserve_gb` effect remain unrecorded or untested.
 * Whether an account API key works on `/v1/provider/account-earnings`, and whether `console.darkbloom.dev/api/sandbox/hosts` accepts a Bearer key, remain untested.
 * Held-out identity testing covered only the models BloomGauge or we loaded; gemma-4-26b-8bit was never tested.
+### 0.10.17 (auto-updated 2026-11-21 13:46 PST)
+- Running clean: 20 h after the update, no new errors in provider.log (2 queue_full, same as before). Serving qwen3.5-35b-a3b only (filter), prefix_cache=ready, mtp active.
+- Kill switches (set before darkbloom start; each restores 0.10.16 behavior): DARKBLOOM_CLUSTER_JOURNAL_AUTO_RECOVER=0, DARKBLOOM_CLUSTER_UPDATE_REPLAN_GUARD=0, DARKBLOOM_HARMONY_AUTO_TOOL_WIDEN=off, DARKBLOOM_HARMONY_JSON_ANSWERS=off, DARKBLOOM_QWEN_CALL_END_GUARD=0, DARKBLOOM_NEMOTRON_SUPER_CONCURRENT_VIDEO=0, DARKBLOOM_TTFT_SEGMENT_HOST_ZEROS=0, DARKBLOOM_NEMOTRON_SUPER_TOOL_GRAMMAR=off, DARKBLOOM_CONSTRAINT_SPANS=0, DARKBLOOM_PREFIX_CACHE_PARALLEL_STAGE=0, DARKBLOOM_GEMMA_PROMPT_CONTRACT_V2=off, DARKBLOOM_GEMMA_MTP_TWO_DRAFTS=0, DARKBLOOM_NEMOTRON_TOOL_GRAMMAR=off.
+- Apply to us (Qwen 35B, local queue, Goose/mini-swe tool calls pass through): QWEN_CALL_END_GUARD (required/named tool choice can no longer end inside an open tool call: a fix for tool loops), TTFT_SEGMENT_HOST_ZEROS and PREFIX_CACHE_PARALLEL_STAGE (prefix-cache restore speed). Cluster, Harmony (GPT-OSS), Nemotron and Gemma switches don't apply (none served, no cluster yet). Decision: set none; flip one only if its symptom shows up.
+
+## Cluster/pair mode (researched 2026-11-20, nothing built)
+
+Facts about Darkbloom's two-Mac pair mode, gathered 2026-11-20.
+
+- A pair is one provider with one base reward. Shares are 1:1. With a 64 GB M4 Max in the pair, the model is limited to Qwen 3.8 27B (about $1.50/M output) or Gemma 4 26B QAT (about $0.15/M).
+- Sandbox hold on a pair is untested upstream. From source (d-inference 87d896e), `startAddonHoldService()` is guarded by host services, not pair membership. A hold drains for up to 120 s and unloads every `modelSlots` entry. The pair is one slot, so a hold on the leader most likely closes the pair.
+- No by-hour Sandbox limit exists. Only `darkbloom sandbox pause` and `resume`.
+- Income: Sandbox jobs were about 92% of this provider's earnings over Nov 1-9. Sandbox takes the M4 offline for 21% of minutes (median run 14 min, p90 34).
+- Pair local API: `[local] mode = "both"`; key is `local_token` or `cluster_local_token`. Limit 32,768 input and 32,768 output tokens per request. A JSON-grammar `response_format` returns 400 `constrained_decoding_unsupported` on a Qwen pair. `me_first` pauses network traffic.
+- `darkbloom cluster status --json` fields: schema, paired, role, this_mac, other_mac, model, mode, split, serves, state, reason, next, lines, service, exit_code. Exit codes: 0 serving, 3 loading/not_serving/unknown, 4 stopped, 5 other_mac_away, 6 not_paired, 7 pairing_unreadable. Error 503 `pair_mac_unreachable`.
+- Day-one checks D1-D6. D6 gate: the pair's mean `earned_micro` over 14 days must be at least 2x the M4 solo baseline (2026-11-03 to 11-19, from ledger `/v1/earnings/series`). Within 15% is a tie. D4: pair mode may not keep `daemon-state.json` complete.
+- Requirements: reboot with FileVault on leaves the pair down until login. Cluster waitlist is an account action. Sandbox on the M5 needs macOS 27+ and approval. A pair does not auto-update. M5 chip unconfirmed (M5 Ultra 96 GB per an 11-09 note). Cluster-pair UPS about 530 W peak.
