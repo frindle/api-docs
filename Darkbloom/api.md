@@ -130,7 +130,8 @@ Learned by watching the logged-in web console (`console.darkbloom.dev/providers`
 |------|-----------|------|
 | `console.darkbloom.dev/api/...` | Backend for the web console (same origin as the page) | Privy session cookie (`privy-token`). Without it: 401 `{"error":"missing privy token"}` (sandbox: `{"error":"unauthenticated","message":"missing privy token"}`). |
 | `api.darkbloom.dev/v1/...` | Public API (inference + account) | Bearer. API keys: inference. `/v1/me/*`: Privy only (keys and the provider `auth_token` both get 401/403). `/v1/provider/*`: provider `auth_token`. |
-| `sandbox.darkbloom.dev`, `api-sandbox.darkbloom.dev` | Referenced by the console bundle; marketing/app pages | none of the guessed `/hosts`, `/v1/hosts`, `/api/sandbox/hosts` paths exist (404) |
+| `api-sandbox.darkbloom.dev/api/...` | The Sandboxes web app (Overview, Runs, Sandboxes, Macs, GitHub, Billing, Settings) and its own API; see "Sandbox site API" below (2026-11-30) | Privy **bearer** sent by the page. The cookie alone gets `{"error":"unauthenticated"}`. |
+| `sandbox.darkbloom.dev` | Marketing page | none |
 
 The console keeps the account API key in browser localStorage (`darkbloom_api_key`) next to a `darkbloom_workspace` value; the account key is what to give tools, entered by the user.
 
@@ -167,6 +168,76 @@ The Sandbox tab is `providers?tab=sandbox`. Money is in **micro-USD** (`earned_m
 * `max_concurrency` was 24; `idle_unload_mins` 0.
 
 `console.darkbloom.dev/providers` answers `HEAD` with 503 (the page still loads; ignore for health checks).
+
+## Earnings per Mac and the Sandbox site API (2026-11-30)
+
+Learned read-only from the logged-in pages in Chrome, by reading the responses the pages themselves fetched; no token was read or copied. Amounts are micro-USD (strings in the console's earnings API, integers named `*_micros` on the Sandbox site).
+
+### Console earnings (`console.darkbloom.dev`, cookie auth)
+
+| Call | Returns |
+|------|---------|
+| `GET /api/me/earnings?window=7d\|30d` | Account totals, `days[]` (whole account) and `machines[]` keyed by the **inference provider id**, each with work earnings and base reward. |
+| `GET /api/me/earnings?limit=100` | Newest entries. A Sandbox entry has `job_id` `sandbox:sbx_<attempt_id>` and no provider id or key. |
+| `GET /api/sandbox/stats?window=7d\|30d` | As above, plus `hosts[]` with per-host Sandbox jobs and earnings. |
+| `GET /api/payments/stripe/status`, `/api/payments/stripe/withdrawals?limit=20` | Payout state (Earnings page). |
+
+The Machines page and the All Macs view read different data:
+* **A Mac's card** = its provider's work + base from `/api/me/earnings` `machines[]`, plus the Sandbox host linked to it ("Same Mac") from `/api/sandbox/stats` `hosts[]`.
+* **All Macs** = the account's `days[]`. That includes Sandbox earnings from hosts linked to no current provider (older enrollments of the same Mac).
+* So the per-Mac cards add up to less than All Macs. The 7-day gap we saw was exactly the unlinked Sandbox earnings.
+
+A Mac that reconnects as a new provider starts a new "Lifetime" count on its card.
+
+### Sandbox site API (`api-sandbox.darkbloom.dev`, Privy bearer)
+
+| Call | Returns |
+|------|---------|
+| `GET /api/account/runs?role=provider&state=all\|active` + `cursor` | `{runs, next_cursor}`. Each run: `attempt_id, state, outcome, reason, role, repository, job, runner_class, profile, resources, host{host_id, name}, created_at, started_at, finished_at` (epoch s), `duration_seconds, charge{state` (`settled`\|`released`), `amount_micros, reason}, integrity`. **History is short: paging ended after about a week of runs.** |
+| `GET /api/account/hosts` (also `?state=`) | The account's Sandbox hosts, including removed ones. |
+| `GET /api/account/stats?window=` | Totals for the Overview and Macs pages. |
+| `GET /api/billing/earnings?window=` | Earnings totals for a window (Billing and Macs pages). |
+| `GET /api/billing/charges?limit=200&role=provider\|payer` | Billing → Earnings rows: run (`attempt_id`), runner class, billable time, customer paid, fee, you earned, settled time. The table names no Mac; join to runs by `attempt_id`. Capped at 200 rows. |
+| `GET /api/billing/balance` | Balance, withdrawable, held for active runs (one balance shared with inference). |
+| `GET /api/billing/rates` | Per-runner-class rates (below). |
+| `GET /api/account/owner-requests`, `/api/account/installations` | Repository access requests; GitHub App installations. |
+
+Macs page:
+* One row per host: chip, cores (one kept back for the owner), memory, job slots, earned in the last 30 days, last seen.
+* "Removed Macs" lists earlier enrollments. Re-enrolling the add-on gives the same Mac a new host id; the old id moves to this list and keeps its earnings and last-seen time.
+* A footer amount "is not tied to one of these Macs": jobs paid before per-Mac earnings were kept.
+
+Fee: the Mac owner gets 90% of billable time and Darkbloom keeps 10%. Billing is per second, at the rate frozen when the run starts. A run holds funds when it starts and settles when it finishes; a `released` run paid nothing.
+
+Rates seen 2026-11-30 (`/api/billing/rates`, dollars per minute the customer pays; the owner gets 90%):
+
+| Runner class | $/min | Runner class | $/min |
+|---|---|---|---|
+| linux-arm64-4cpu-16gb | 0.0025 | macos-arm64-4cpu-16gb | 0.0200 |
+| linux-arm64-8cpu-32gb | 0.0050 | macos-arm64-4cpu-24gb | 0.0240 |
+| c4-m8 | 0.0032 | macos-arm64-8cpu-16gb | 0.0400 |
+| c4-m16 | 0.0043 | macos-arm64-12cpu-32gb | 0.0800 |
+| c8-m16 | 0.0064 | mac-c4-m8 | 0.0058 |
+| c8-m32 | 0.0085 | mac-c4-m16 | 0.0075 |
+| c12-m32 | 0.0107 | mac-c8-m16 | 0.0117 |
+| c16-m32 | 0.0128 | mac-c8-m32 | 0.0150 |
+| c16-m64 | 0.0171 | c30-m60 | 0.0240 |
+| c24-m48 | 0.0192 | c32-m64 | 0.0256 |
+| c24-m96 | 0.0256 | c32-m128 | 0.0341 |
+
+The `cN-mM` classes work out to about $0.032 per vCPU-hour plus $0.008 per GB-hour.
+
+### Which Mac earned a Sandbox payment
+
+The account earnings entry carries neither a provider id nor a host, but its `job_id` holds the run's `attempt_id`. Two sources tie it to a Mac:
+
+1. **Exact, on the Mac.** The add-on's agent (LaunchAgent `io.darkbloom.sandbox.agent`) writes `receipt_asserted attempt_id=<uuid> bytes=N` to `~/DarkbloomSandbox/agent/agent.log` for each run it served. An older add-on install wrote the same lines to `~/.darkbloom/sandbox-agent.log`.
+   * The logs go back further than the site's run history.
+   * Checked against about 450 runs from the Sandbox site: no run's id was in another Mac's log, and all but one paid run were in their own host's log.
+   * The unpaid (`released`) runs had no receipt line.
+2. **Short history, on the site.** `/api/account/runs` gives `host.host_id` for about the last week.
+
+Timing is the fallback when neither is available: the payment lands as the job ends, so it goes to the Mac whose running-job count dropped then. It leaves a payment unplaced when two Macs finish jobs at the same moment.
 
 ## Updates since 2026-11-03 (refreshed 2026-11-19)
 
