@@ -150,6 +150,16 @@ Both `trackingId` (from `tracking.getNotCheckedInTracking`) and `trackingNumber`
 
 ---
 
+### `commitmentFulfillment.getUserFulfillment`
+
+Your commitments with the scans that filled them.
+
+**URL:** `https://www.bigskybuyers.com/api/trpc/commitmentFulfillment.getUserFulfillment?batch=1&input=<encoded null input>`
+
+Cookie auth, same response envelope as `scan.getScanByUser` (`[0].result.data.json` is an array). Row fields read by `lib/bigskyCommitments.ts`: `commitmentId`, `dealId`, `itemName`, `itemUpc`, `dealPrice`, `commitmentAmount`, `fulfilled`, `commitmentsRemaining`, `status`, `dealCreated`, `dealExpiration`, `creationDate`, `fulfillmentDate`, and `fulfillments[]` of `{ id, quantity, date, scanId }`. A fulfillment's `date` equals its scan's `scanDate` to the millisecond, but `scan.getScanByUser` rows carry no scan id, so the code matches on `itemUpc` + time to get the tracking number.
+
+---
+
 ### Other observed endpoints (unintegrated)
 
 Seen in the same batched dashboard-load call (`payment.getUserPayments,tracking.getNotCheckedInTracking,payment.getUserBalances,scan.getScanByUser,scan.getPaidThroughDate?batch=1&input=...`), not yet wired into resell-tracker:

@@ -15,6 +15,8 @@ Errors are JSON `{ title, detail, reason, errors }`:
 - `400` + `reason: "Antiforgery"` -> `GET /Api/AntiforgeryTokens` returns `{ requestToken }`; swap it in and retry once.
 - `403` + `reason: "MFARequired"` -> step-up verification needed.
 
+**Automated logins (Card Center notice, Dec 2026):** some automated logins may now be refused even with the right password. Browser logins are unaffected. The exact refusal response is not documented here yet.
+
 Older notes below that say `Authorization: Bearer` are from the pre-migration API; use the cookie + header scheme above.
 
 ---
@@ -94,6 +96,24 @@ After calling this, poll `GET /Api/Submissions/{id}` until `groups[0].reservatio
 ### GET `/Api/BuyOrders/v2?organization=&brand=&date=&pageSize=0`
 
 Full marketplace of open buy orders — much wider pool than reservations. Each item has the same shape as `/Api/Rates/{id}` minus `sellerAgreement` and `submissionInstructions`.
+
+---
+
+### GET `/Api/Rates?brand=&activeDuring.start=&activeDuring.end=&pageSize=0`
+
+Lists rates, including past ones (announced Dec 2026). Same listing as `GET /Api/Rates/v2` and `GET /Api/BuyOrders/v2`, which still work.
+
+- `activeDuring.start` and `activeDuring.end` are UTC ISO 8601 instants; `end` is excluded. The response has every rate in effect at any point in that window.
+- Either can be omitted: only `end` = every rate up to that instant; only `start` = every rate since then, including the current one.
+- The `date` query now works for sellers (it used to return 401) and returns the rates in effect at that instant.
+- Each item has `startDate` and `endDate`. `endDate` is omitted while the rate is still in effect.
+
+Example: `GET /Api/Rates?brand=136&activeDuring.start=2026-10-14T04:00:00Z&activeDuring.end=2026-11-15T05:00:00Z&pageSize=0`
+
+```json
+{ "id": 30512, "value": 100, "rate": 0.92, "startDate": "2026-09-25T02:48:31Z" }
+{ "id": 29877, "value": 100, "rate": 0.9, "startDate": "2026-08-02T14:10:05Z", "endDate": "2026-09-25T02:48:31Z" }
+```
 
 ---
 
@@ -350,6 +370,24 @@ interface PaymentListing {
 ```
 
 **`listing.id` matches `GiftCard.ccGiftCardId`** — NOT `listing.giftCard.id` (which is a different internal ID).
+
+---
+
+### POST `/Api/PotentialSubmissions`
+
+Body `{ "cards": [] }`. The response carries `sellerAgreement.agreement` (`{ id, date }`). Our connection test uses it to check that the agreement can be fetched.
+
+---
+
+### POST `/Api/Comments/Files`
+
+Multipart form, field `file`. Returns `{ id }`. The file is kept only once a comment references that id.
+
+---
+
+### POST `/Api/Reservations/{reservationId}/Comments`
+
+Request: `{ "body": "...", "private": false, "files": [{ "id": "<file id>" }] }`. Any 2xx is success.
 
 ---
 

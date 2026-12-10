@@ -94,7 +94,7 @@ All devices known to the Firewalla.
 
 Flow/connection records for a time range.
 
-**Status:** Returned 404 in earlier testing (2026-05). Wired up in `fw_flows_collector.py` but may not work on all firmware versions.
+**Status:** Returned 404 in earlier testing (2026-05). Per a code comment in network-bandwidth-monitor `app/firewalla.py` (Nov 2026), it now answers `{message, error}` on every 5-minute poll ("since at least July"), so `fw_conn_hourly` stays empty. The code reads flows from `flows` or `result` and logs the box's `message`/`error` text once an hour. The error text itself is not recorded here.
 
 **Response (when working):**
 ```json

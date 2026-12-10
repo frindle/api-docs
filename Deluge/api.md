@@ -73,6 +73,12 @@ Deluge exposes both a swarm-wide (tracker-reported) count and a locally-connecte
 - `cleanup_stalled_seeds()` uses `total_seeds` as a swarm-safety gate before unseeding a stale/low-upload torrent — only unseeds if `total_seeds > STALL_MIN_SWARM_SEEDS` (env, default 5). Missing/negative `total_seeds` blocks removal.
 - `remove_torrent(torrent_hash, remove_data=True)` — `remove_data=False` unseeds only (Deluge stops tracking/seeding, files stay on disk); default `True` deletes files too. The stalled-seed cleanup path always passes `remove_data=False` since it targets library-seed torrents where the seeded file is the live Plex media.
 
+### Other calls the code makes (seen in `arr-webhook.py`, not verified against the Deluge source)
+
+- `core.get_torrent_status(torrent_id, keys)` — single-torrent form; the code asks for e.g. `['total_seeds']`, `['total_size']`, `['state', 'progress']`, `['name', 'save_path', 'files']`, or `['name', 'tracker_status', 'seeding_time', 'save_path', 'progress', 'total_uploaded', 'is_finished']`.
+- `core.pause_torrent`, `core.force_reannounce`: called by the code; parameters not documented here.
+- `core.queue_top` / `core.queue_bottom` take a list of torrent ids.
+
 ## Path topology (IMPORTANT — the two containers disagree)
 
 Deluge's namespace maps the Unraid share at `/data`; `arr-webhook` (<lan-ip>)
