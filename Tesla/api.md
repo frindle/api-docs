@@ -97,6 +97,12 @@ Authorization: Bearer <access_token>
 - **energy_site_id:** `<site-id>`
 - **asset_site_id:** `<uuid>`
 
+### List Products (find the real energy site id)
+```
+GET /api/1/products
+```
+Lists the account's products. Items with a non-null `energy_site_id` are energy sites (also `resource_type`, `site_name`). ev-dashboard calls this after every successful re-auth: a configured `energy_site_id` can silently drift from the real one, which makes every `live_status` call fail with `not_found` while stale cache hides it (seen 2026-07-25). The code auto-corrects the configured id to the first site found.
+
 ### Get Site Live Status
 ```
 GET /api/1/energy_sites/{energy_site_id}/live_status
@@ -233,6 +239,19 @@ state and restore those fields when `state` != `"online"`.
 - `heading` — 0-359
 - `speed` — mph (null when parked)
 - `shift_state` — `"P"` | `"R"` | `"N"` | `"D"` | null
+
+### New vehicle endpoints (Tesla announcement, 2026-11-11; not used by our code)
+
+From developer.tesla.com/docs/fleet-api/announcements. The announcement says three endpoints were added; the text we read described these:
+- `service_history` — the current owner's service visits for the vehicle, as the Tesla app shows them.
+- `service_history` visit — one visit, with the work performed and its cost.
+- `vehicle_data_cached` — the last vehicle data the vehicle reported to Tesla, without waking the vehicle.
+
+Exact paths and the third endpoint are not recorded here; check the Fleet API reference before use.
+
+### Fleet Telemetry `include_fields` (announced 2026-08-17)
+
+Needs firmware 2026.26.6+ (Fleet Telemetry client 1.3.0). Per-field option: when a field is published, the fields listed in its `include_fields` are sent in the same payload, even if unchanged. Example: `VehicleSpeed` with `include_fields: ["GpsHeading"]` sends `GpsHeading` whenever `VehicleSpeed` is sent. A send caused by inclusion does not reset a field's own `interval_seconds` timer. `MilesSinceReset` and `SelfDrivingMilesSinceReset` may only be included by each other; any other inclusion returns an error.
 
 ### Wake Vehicle
 ```

@@ -126,22 +126,22 @@ Submit tracking numbers. Uses multipart `FormData` (no JSON `Content-Type`; only
 
 ### Deals
 
-#### `GET /v1/deal/get_deals_new`
+#### `POST /v1/deal/get_deals`
 
-List deals.
+List deals. Multipart form body. This replaced `GET /v1/deal/get_deals_new`, which the code notes started returning 404 (by Nov 16; year not recorded in the code).
 
-**Query params** (as sent by `getDeals`):
+**Form fields** (as sent by `getDeals`):
 
-| Param | Description |
+| Field | Description |
 |-------|-------------|
-| `page` | Page number |
+| `mode` | Literal `page` |
+| `page_num` | Page number |
 | `page_size` | Items per page (client default 60) |
 | `data_type` | One of `on_sale_now`, `below_cost`, `all`, `active` (client default `active`) |
-| `buyer_view` | Set `true` for buyer-facing view |
-| `is_full`, `is_locked` | Sent as the literal string `null` |
+| `buyer_view` | Literal `true` |
 | `title` | Title search (empty string = none) |
 
-**Response:** `{ "payload": { "deals": [...], "count": N } }` — deals are under `payload.deals`, not `payload.results`. Deal fields used: `key`, `deal_id` (e.g. `DL-06260061`), `title`, `active`, `price` (what you pay at the store), `commission` (what BG pays you), `old_price`, `commit_required`, `commit_locked`, `is_special`, `expiry_day` (`MM-DD-YYYY`), `flags[]`, `deal_item[].item_stores[]` (store links).
+**Response:** `{ "payload": { "items": [...], "pagination": { "total_items": N } } }`. The list moved from `payload.deals` to `payload.items`; the parser still accepts `payload.deals` with `deals_count`/`count`. Deal fields used: `key`, `deal_id` (e.g. `DL-06260061`), `title`, `active`, `price` (what you pay at the store), `commission` (what BG pays you), `old_price`, `commit_required`, `commit_locked`, `is_special`, `expiry_day` (`MM-DD-YYYY`), `flags[]`, `deal_item[].item_stores[]` (store links).
 
 ---
 

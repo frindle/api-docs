@@ -92,6 +92,17 @@ No `v1` / `v2` URL split — SolarEdge has only the one REST surface.
 
 ---
 
+## Monitoring portal web login (no API key)
+
+ev-dashboard falls back to this when no inverter IP is set for Modbus (`lib/solaredge-web.ts`). It uses the portal's own web endpoints, not the Cloud Monitoring API, so it needs the portal username and password instead of an `api_key`. Data is about 15 minutes delayed and approximate.
+
+1. `POST https://monitoring.solaredge.com/solaredge-apigw/api/login`, form body `j_username`, `j_password`. Success needs a `CSRF-TOKEN` cookie in the response; keep all cookies. The code reuses the session for 30 minutes.
+2. `POST https://monitoring.solaredge.com/solaredge-web/p/playbackData`, form body `fieldId=<siteId>`, `timeUnit=4` (4 = DAY), headers `X-CSRF-TOKEN: <CSRF-TOKEN cookie>` plus the cookies.
+
+The response body is a JS object literal, not strict JSON (unquoted keys `timeUnit`, `fieldData`, `fieldDataArray`, `reportersData`, `key`, `value`; single quotes). `reportersData` is a map of per-module 15-minute buckets, each entry `{ key, value }` with `value` in Wh. The code sums modules per bucket, sums buckets for daily kWh, and takes the last bucket x 4 as current watts. Unofficial; ported from the open source `tronikos/solaredge-web` client.
+
+---
+
 ## Integration files
 
 | File | Purpose |
